@@ -36,21 +36,13 @@ struct LogDetailPage {
     this.isLoading = true;
     try {
       // 检查文件是否存在
-      if (!fs.accessSync(this.filePath)) {
+      if (!(await fs.access(this.filePath))) {
         throw new Error('文件不存在');
       }
 
-      const stat = fs.statSync(this.filePath);
-      const fileSize = stat.size;
-
-      // 策略：文件较小 -> 全量读取；文件较大 -> 读取尾部
-      let content = '';
-      if (fileSize <= this.MAX_FILE_SIZE) {
-        // 全量读取
-        content = await this.readFullFile();
-      } else {
-        // 只读尾部（最后2MB）
-        content = await this.readTailFile();
+      const stat: fs.Stat = await fs.stat(this.filePath);
+      let content: string = await this.readLogFile(stat.size);
+      if (stat.size > this.MAX_FILE_SIZE) {
         content = `[文件过大，仅显示最后部分内容]\n\n${content}`;
       }
 
@@ -70,28 +62,21 @@ struct LogDetailPage {
     }
   }
 
-  // 全量读取
-  async readFullFile(): Promise<string> {
-    const file = fs.openSync(this.filePath, fs.OpenMode.READ_ONLY);
-    const stat = fs.statSync(this.filePath);
-    const buffer = new ArrayBuffer(stat.size);
-    fs.readSync(file.fd, buffer);
-    fs.closeSync(file);
-    const decoder = new util.TextDecoder('utf-8');
-    return decoder.decode(new Uint8Array(buffer));
-  }
-
-  // 只读尾部（最后 2MB）
-  async readTailFile(): Promise<string> {
-    const file = fs.openSync(this.filePath, fs.OpenMode.READ_ONLY);
-    const stat = fs.statSync(this.filePath);
-    const tailSize = Math.min(stat.size, this.MAX_FILE_SIZE);
-    const buffer = new ArrayBuffer(tailSize);
-    // 从文件末尾向前读
-    fs.readSync(file.fd, buffer, { offset: stat.size - tailSize });
-    fs.closeSync(file);
-    const decoder = new util.TextDecoder('utf-8');
-    return decoder.decode(new Uint8Array(buffer));
+  // 小文件全量读取，大文件只读最后 2MB
+  private async readLogFile(fileSize: number): Promise<string> {
+    if (fileSize === 0) {
+      return '';
+    }
+    const size: number = Math.min(fileSize, this.MAX_FILE_SIZE);
+    const buffer: ArrayBuffer = new ArrayBuffer(size);
+    const file: fs.File = await fs.open(this.filePath, fs.OpenMode.READ_ONLY);
+    try {
+      const bytesRead: number = await fs.read(file.fd, buffer, { offset: fileSize - size });
+      const decoder: util.TextDecoder = new util.TextDecoder('utf-8');
+      return decoder.decode(new Uint8Array(buffer, 0, bytesRead));
+    } finally {
+      await fs.close(file);
+    }
   }
 
   build() {
