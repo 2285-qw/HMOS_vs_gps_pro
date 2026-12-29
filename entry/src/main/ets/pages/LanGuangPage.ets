@@ -1158,16 +1158,14 @@ struct LanGuangPage {
   }
 
   //可成功保存沙盒路径文件到相册
-  async saveVideoToGallery(fileFd: string) {
+  async saveVideoToGallery(filePath: string): Promise<void> {
     const context = getContext() as common.UIAbilityContext;
     let photoAccessHelperObj = photoAccessHelper.getPhotoAccessHelper(context);
     // 1. 创建媒体资源变更请求
     let assetChangeRequest =
       photoAccessHelper.MediaAssetChangeRequest.createAssetRequest(context, photoAccessHelper.PhotoType.VIDEO, "mp4");
     // 2. 添加视频资源到请求中
-    let file = fs.openSync(fileFd, fs.OpenMode.READ_ONLY);
-    assetChangeRequest.addResource(photoAccessHelper.ResourceType.VIDEO_RESOURCE, fileFd);
-    fs.closeSync(file);
+    assetChangeRequest.addResource(photoAccessHelper.ResourceType.VIDEO_RESOURCE, filePath);
     // 3. 应用变更，将视频保存到图库
     await photoAccessHelperObj.applyChanges(assetChangeRequest);
     console.info('视频已成功保存到图库！');
